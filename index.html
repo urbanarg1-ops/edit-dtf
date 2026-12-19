@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor DTF</title>
+<style>
+  :root{
+    --bg:#111216; --panel:#191b20; --panel2:#22252c; --line:#2c3038;
+    --text:#e7e9ec; --muted:#8e95a1; --accent:#4f9cff; --accent-d:#2a63c4;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  .app{display:flex;height:100vh}
+  aside{width:290px;flex:none;background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;overflow-y:auto}
+  .brand{padding:16px;border-bottom:1px solid var(--line);font-weight:700;font-size:15px;letter-spacing:.02em}
+  .brand span{color:var(--accent)}
+  section{padding:14px 16px;border-bottom:1px solid var(--line)}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 10px;font-weight:600}
+  button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+    border-radius:7px;padding:8px 10px;cursor:pointer;transition:background .12s,border-color .12s}
+  button:hover:not(:disabled){background:#2b2f37;border-color:#3a3f49}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{background:var(--accent-d);border-color:var(--accent)}
+  button.primary:hover:not(:disabled){background:#3274e0}
+  button.active{background:var(--accent-d);border-color:var(--accent)}
+  .full{width:100%}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .row{display:flex;gap:6px;align-items:center}
+  .muted{color:var(--muted);font-size:12px}
+  .bgbtn{display:flex;align-items:center;gap:8px;justify-content:flex-start}
+  .sw{width:16px;height:16px;border-radius:4px;border:1px solid #555;flex:none}
+  .sw.checker{background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/8px 8px}
+  .tool{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px}
+  .tool kbd{font-size:10px;color:var(--muted);font-family:inherit}
+  .tool.active kbd{color:#cfe0ff}
+  .slider{display:block;margin-top:10px}
+  .slider .top{display:flex;justify-content:space-between;margin-bottom:2px}
+  .slider .val{color:var(--accent);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+  .check{display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;user-select:none}
+  .check input{accent-color:var(--accent)}
+  .picked{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .picked .sw{width:22px;height:22px}
+  .grow{flex:1}
+  main{flex:1;position:relative;min-width:0;background:#0c0d10}
+  #view{display:block;width:100%;height:100%;touch-action:none}
+  .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .empty div{border:2px dashed #353a44;border-radius:14px;padding:34px 44px;text-align:center;color:var(--muted)}
+  .empty b{display:block;color:var(--text);font-size:16px;margin-bottom:4px}
+  main.drop .empty div{border-color:var(--accent);color:var(--text)}
+  .statusbar{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;align-items:center;
+    background:rgba(20,22,27,.88);border:1px solid var(--line);border-radius:8px;padding:5px 6px;backdrop-filter:blur(4px)}
+  .statusbar button{padding:4px 9px;font-size:12px}
+  .statusbar .z{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+  .coords{position:absolute;right:12px;bottom:12px;background:rgba(20,22,27,.88);border:1px solid var(--line);
+    border-radius:8px;padding:6px 10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#252932;border:1px solid #3a404b;
+    padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  .hint{margin-top:8px}
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  .seg button{font-size:12px;padding:7px 6px;line-height:1.25}
+  .seg button small{display:block;color:var(--muted);font-size:11px}
+  .seg button.active small{color:#cfe0ff}
+  .switch{display:flex;align-items:center;gap:10px;margin-top:12px;cursor:pointer;user-select:none;position:relative}
+  .switch input{position:absolute;opacity:0;pointer-events:none}
+  .switch .knob{width:34px;height:19px;border-radius:10px;background:#3a3f49;position:relative;transition:background .15s;flex:none}
+  .switch .knob::after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;
+    background:#cfd3da;transition:transform .15s}
+  .switch input:checked + .knob{background:var(--accent-d)}
+  .switch input:checked + .knob::after{transform:translateX(15px);background:#fff}
+  .switch input:focus-visible + .knob{outline:2px solid var(--accent);outline-offset:2px}
+  .seg3{grid-template-columns:1fr 1fr 1fr;margin:10px 0 0}
+  select{width:100%;font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+    border-radius:7px;padding:7px 8px;margin-top:4px}
+  #htPanel{transition:opacity .15s}
+  #htPanel.off{opacity:.5}
+  .badge{display:none;background:var(--accent-d);border:1px solid var(--accent);border-radius:6px;padding:2px 7px;font-size:11px}
+  .badge.on{display:inline-block}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">Editor <span>DTF</span></div>
+
+    <section>
+      <h2>Archivo</h2>
+      <button class="primary full" id="btnLoad">Cargar imagen</button>
+      <input type="file" id="file" accept="image/*" hidden>
+      <div class="muted hint" id="info">Sin imagen. También podés arrastrarla al lienzo.</div>
+    </section>
+
+    <section>
+      <h2>Fondo de vista previa</h2>
+      <div class="grid2">
+        <button class="bgbtn active" data-bg="black"><span class="sw" style="background:#151515"></span>Remera negra</button>
+        <button class="bgbtn" data-bg="white"><span class="sw" style="background:#f2f2f2"></span>Remera blanca</button>
+        <button class="bgbtn" data-bg="gray"><span class="sw" style="background:#808080"></span>Gris</button>
+        <button class="bgbtn" data-bg="checker"><span class="sw checker"></span>Transparente</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Herramientas</h2>
+      <div class="grid2" style="grid-template-columns:repeat(4,1fr)">
+        <button class="tool active" data-tool="mover" title="Mover (H) — también Espacio o botón medio">✋<kbd>H</kbd></button>
+        <button class="tool" data-tool="gotero" title="Gotero (I)">💧<kbd>I</kbd></button>
+        <button class="tool" data-tool="restaurar" title="Restaurar (R)">🖌️<kbd>R</kbd></button>
+        <button class="tool" data-tool="borrar" title="Borrar (E)">🧽<kbd>E</kbd></button>
+      </div>
+      <div class="muted hint" id="toolHint">Arrastrá para mover la vista. Rueda: zoom.</div>
+    </section>
+
+    <section>
+      <h2>Quitar fondo por color</h2>
+      <div class="seg">
+        <button class="active" data-mode="conectado" title="Borra solo el color unido al punto de inicio (esquinas o clic del Gotero)">Solo conectado<small>(esquinas)</small></button>
+        <button data-mode="global" title="Borra ese color en toda la imagen, también dentro del diseño">Global<small>(todo el lienzo)</small></button>
+      </div>
+      <button class="full ctl" id="btnAuto" disabled>Auto esquinas</button>
+      <label class="slider">
+        <div class="top"><span>Tolerancia</span><span class="val" id="tolVal">15</span></div>
+        <input type="range" id="tol" min="0" max="100" value="15">
+      </label>
+      <label class="slider">
+        <div class="top"><span>Suavizado de borde</span><span class="val" id="featherVal">0 px</span></div>
+        <input type="range" id="feather" min="0" max="3" step="0.5" value="0">
+      </label>
+      <div class="picked">
+        <span class="sw" id="pickedSw" style="background:transparent"></span>
+        <span class="muted" id="pickedTxt">Sin color elegido</span>
+      </div>
+      <div class="muted hint">El Gotero (I) borra el color clickeado con la tolerancia y el modo actuales. Mover Tolerancia, Suavizado o Modo reajusta la última operación de color.</div>
+      <label class="switch"><input type="checkbox" id="autoLoad"><span class="knob"></span>Auto al cargar</label>
+    </section>
+
+    <section>
+      <h2>Limpiar halos</h2>
+      <label class="slider" style="margin-top:0">
+        <div class="top"><span>Ancho del borde</span><span class="val" id="haloVal">1 px</span></div>
+        <input type="range" id="halo" min="1" max="3" step="1" value="1">
+      </label>
+      <div class="grid2" style="margin-top:10px">
+        <button class="ctl" id="btnHaloLight" disabled title="Desvanece los píxeles claros del contorno">Bordes claros</button>
+        <button class="ctl" id="btnHaloDark" disabled title="Desvanece los píxeles oscuros del contorno">Bordes oscuros</button>
+      </div>
+      <div class="muted hint">Usá “claros” si quitaste un fondo blanco y “oscuros” si era negro. Se puede repetir y deshacer.</div>
+    </section>
+
+    <section>
+      <h2>Semitonos (halftone)</h2>
+      <label class="switch" style="margin-top:0"><input type="checkbox" id="htOn"><span class="knob"></span>Activar semitonos</label>
+      <div id="htPanel" class="off">
+        <label class="slider">
+          <div class="top"><span>Fuente</span></div>
+          <select id="htSrc">
+            <option value="alpha">Opacidad (zonas semitransparentes)</option>
+            <option value="dark">Oscuros → transparente (remera negra)</option>
+            <option value="light">Claros → transparente (remera blanca)</option>
+          </select>
+        </label>
+        <div class="seg seg3">
+          <button class="active" data-shape="0">Círculos</button>
+          <button data-shape="1">Líneas</button>
+          <button data-shape="2">Cuadrados</button>
+        </div>
+        <label class="slider">
+          <div class="top"><span>LPI</span><span class="val" id="lpiVal">35 · celda 8.6 px</span></div>
+          <input type="range" id="lpi" min="10" max="85" value="35">
+        </label>
+        <label class="slider">
+          <div class="top"><span>Ángulo</span><span class="val" id="angVal">22°</span></div>
+          <input type="range" id="ang" min="0" max="90" value="22">
+        </label>
+        <label class="slider">
+          <div class="top"><span>Tamaño mínimo de punto</span><span class="val" id="minDotVal">1 px</span></div>
+          <input type="range" id="minDot" min="0" max="6" step="0.5" value="1">
+        </label>
+        <div class="muted hint">Calculado a 300 DPI. El alfa queda 100% o 0% (sin grises). No modifica tu imagen: se aplica en la vista y al exportar; apagalo y vuelve todo como estaba.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Pincel</h2>
+      <label class="slider">
+        <div class="top"><span>Tamaño</span><span class="val" id="sizeVal">40 px</span></div>
+        <input type="range" id="size" min="1" max="500" value="40">
+      </label>
+      <label class="slider">
+        <div class="top"><span>Dureza</span><span class="val" id="hardVal">80%</span></div>
+        <input type="range" id="hard" min="0" max="100" value="80">
+      </label>
+      <div class="muted hint">Atajos: [ y ] cambian el tamaño.</div>
+    </section>
+
+    <section>
+      <div class="row">
+        <button class="grow ctl" id="btnUndo" disabled title="Ctrl+Z">↶ Deshacer</button>
+      </div>
+      <button class="primary full ctl" id="btnDownload" style="margin-top:8px" disabled>Descargar PNG (300 DPI)</button>
+    </section>
+  </aside>
+
+  <main id="main">
+    <canvas id="view"></canvas>
+    <div class="empty" id="empty"><div><b>Arrastrá una imagen acá</b>o usá “Cargar imagen”</div></div>
+    <div class="statusbar">
+      <button id="zOut" title="Alejar">−</button>
+      <span class="badge" id="htBadge">Semitonos</span>
+      <span class="z" id="zVal">100%</span>
+      <button id="zIn" title="Acercar">+</button>
+      <button id="zFit">Ajustar</button>
+      <button id="z100">1:1</button>
+    </div>
+    <div class="coords" id="coords">—</div>
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const view = $('view'), ctx = view.getContext('2d'), main = $('main');
+
+  // ---------- Estado ----------
+  let W = 0, H = 0;
+  let origData = null;     // ImageData original (nunca se modifica)
+  let workData = null;     // ImageData de trabajo (RGB = original, solo cambia alfa)
+  let workCanvas = null, workCtx = null;
+  let htCanvas = null, htCtx = null, htData = null; // salida con semitonos (no destructiva)
+  let htOn = false, htShape = 0;
+  let fileName = 'diseno';
+  let zoom = 1, ox = 0, oy = 0, dpr = 1;
+  let tool = 'mover', bg = 'black';
+  let undoStack = [], maxUndo = 20;
+  let lastColorOp = null;  // {base, seeds, contiguous}
+  let strokeMask = null;
+  let drag = null, dirty = null, spaceDown = false;
+  const mouse = { x: 0, y: 0, inside: false };
+
+  const BG = { black: '#151515', white: '#f2f2f2', gray: '#808080' };
+
+  // Patrón de cuadrícula
+  const checkerPattern = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = '#cccccc'; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8);
+    return ctx.createPattern(c, 'repeat');
+  })();
+
+  // ---------- Utilidades ----------
+  let toastT;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+  const hex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+
+  // ---------- Render ----------
+  let renderQueued = false;
+  function requestRender() {
+    if (!renderQueued) { renderQueued = true; requestAnimationFrame(render); }
+  }
+  function render() {
+    renderQueued = false;
+    const cw = view.clientWidth, ch = view.clientHeight;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+
+    if (bg === 'checker') { ctx.fillStyle = '#26282d'; ctx.fillRect(0, 0, cw, ch); }
+    else { ctx.fillStyle = BG[bg]; ctx.fillRect(0, 0, cw, ch); }
+    if (!workCanvas) return;
+
+    const dw = W * zoom, dh = H * zoom;
+    if (bg === 'checker') {
+      ctx.save(); ctx.translate(ox, oy);
+      ctx.fillStyle = checkerPattern; ctx.fillRect(0, 0, dw, dh);
+      ctx.restore();
+    }
+    ctx.imageSmoothingEnabled = zoom < 2;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(outputCanvas(), ox, oy, dw, dh);
+
+    // Borde del área de impresión
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = bg === 'white' ? 'rgba(0,0,0,.28)' : 'rgba(255,255,255,.28)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(ox) - .5, Math.round(oy) - .5, Math.round(dw) + 1, Math.round(dh) + 1);
+    ctx.restore();
+
+    // Cursor del pincel
+    if (mouse.inside && isBrush() && !spaceDown && !(drag && drag.type === 'pan')) {
+      const r = Math.max(0.5, (+$('size').value / 2) * zoom);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(mouse.x, mouse.y, r, 0, Math.PI * 2);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = tool === 'borrar' ? '#ff8a8a' : '#8affb0'; ctx.stroke();
+      const hr = r * (+$('hard').value / 100);
+      if (hr > 3 && hr < r - 2) {
+        ctx.beginPath(); ctx.arc(mouse.x, mouse.y, hr, 0, Math.PI * 2);
+        ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    view.width = Math.round(view.clientWidth * dpr);
+    view.height = Math.round(view.clientHeight * dpr);
+    requestRender();
+  }
+  new ResizeObserver(resize).observe(view);
+
+  // ---------- Vista ----------
+  function setZoom(nz, cx, cy) {
+    nz = Math.min(64, Math.max(0.01, nz));
+    if (cx === undefined) { cx = view.clientWidth / 2; cy = view.clientHeight / 2; }
+    ox = cx - (cx - ox) * (nz / zoom);
+    oy = cy - (cy - oy) * (nz / zoom);
+    zoom = nz;
+    $('zVal').textContent = Math.round(zoom * 100) + '%';
+    requestRender();
+  }
+  function fit() {
+    if (!W) return;
+    const cw = view.clientWidth, ch = view.clientHeight;
+    zoom = Math.min((cw - 60) / W, (ch - 60) / H, 4);
+    if (!(zoom > 0)) zoom = 1;
+    ox = (cw - W * zoom) / 2; oy = (ch - H * zoom) / 2;
+    $('zVal').textContent = Math.round(zoom * 100) + '%';
+    requestRender();
+  }
+  const screenPt = e => { const r = view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const toImg = p => ({ x: (p.x - ox) / zoom, y: (p.y - oy) / zoom });
+
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (!workCanvas) return;
+    const p = screenPt(e);
+    setZoom(zoom * Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+  }, { passive: false });
+
+  $('zIn').onclick = () => setZoom(zoom * 1.25);
+  $('zOut').onclick = () => setZoom(zoom / 1.25);
+  $('zFit').onclick = fit;
+  $('z100').onclick = () => setZoom(1);
+
+  // ---------- Carga ----------
+  $('btnLoad').onclick = () => $('file').click();
+  $('file').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+
+  main.addEventListener('dragover', e => { e.preventDefault(); main.classList.add('drop'); });
+  main.addEventListener('dragleave', () => main.classList.remove('drop'));
+  main.addEventListener('drop', e => {
+    e.preventDefault(); main.classList.remove('drop');
+    if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+  });
+
+  function loadFile(file) {
+    if (!file || !file.type.startsWith('image/')) { toast('El archivo no es una imagen'); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      W = img.naturalWidth; H = img.naturalHeight;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(img, 0, 0);
+      try { origData = cx.getImageData(0, 0, W, H); }
+      catch (err) { toast('No se pudo leer la imagen'); return; }
+      workData = new ImageData(new Uint8ClampedArray(origData.data), W, H);
+      workCanvas = c; workCtx = cx;
+      URL.revokeObjectURL(url);
+      htCanvas = document.createElement('canvas'); htCanvas.width = W; htCanvas.height = H;
+      htCtx = htCanvas.getContext('2d');
+      htData = new ImageData(W, H);
+      if (htOn) halftoneRect(0, 0, W, H);
+
+      strokeMask = new Uint8Array(W * H);
+      undoStack = []; lastColorOp = null;
+      maxUndo = Math.max(3, Math.min(30, Math.floor(400e6 / (W * H))));
+      fileName = file.name.replace(/\.[^.]+$/, '') || 'diseno';
+
+      const sz = $('size');
+      sz.max = Math.max(200, Math.round(Math.max(W, H) / 3));
+
+      const cmW = (W / 300 * 2.54).toFixed(1), cmH = (H / 300 * 2.54).toFixed(1);
+      $('info').innerHTML = `<b style="color:var(--text)">${escapeHtml(file.name)}</b><br>${W} × ${H} px · ${cmW} × ${cmH} cm a 300 dpi`;
+      $('empty').style.display = 'none';
+      document.querySelectorAll('.ctl').forEach(b => b.disabled = false);
+      updateUndoBtn();
+      $('pickedSw').style.background = 'transparent';
+      $('pickedTxt').textContent = 'Sin color elegido';
+      fit();
+      if ($('autoLoad').checked) autoCorners('Auto al cargar: fondo quitado');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('No se pudo abrir la imagen'); };
+    img.src = url;
+  }
+  function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  // ---------- Alfa / Deshacer ----------
+  function snapshotAlpha() {
+    const d = workData.data, n = W * H, a = new Uint8Array(n);
+    for (let i = 0, j = 3; i < n; i++, j += 4) a[i] = d[j];
+    return a;
+  }
+  function applyAlpha(a) {
+    const d = workData.data, n = W * H;
+    for (let i = 0, j = 3; i < n; i++, j += 4) d[j] = a[i];
+  }
+  function flushAll() {
+    workCtx.putImageData(workData, 0, 0);
+    if (htOn) halftoneRect(0, 0, W, H);
+    requestRender();
+  }
+  function flushDirty() {
+    if (!dirty) return;
+    const x = dirty.x0, y = dirty.y0, w = dirty.x1 - x + 1, h = dirty.y1 - y + 1;
+    workCtx.putImageData(workData, 0, 0, x, y, w, h);
+    if (htOn) halftoneRect(x, y, w, h);
+    dirty = null; requestRender();
+  }
+
+  // ---------- Semitonos ----------
+  // Tramado por umbral: cada píxel se compara con la "función de punto" de su celda
+  // rotada. El umbral es el rango de área, así la cobertura del punto = densidad.
+  // Es local por píxel: se puede recalcular solo la zona retocada con el pincel.
+  const DPI = 300;
+  const CIRCLE_LUT = (() => {
+    const N = 4096, rmax = Math.SQRT1_2, lut = new Float32Array(N + 1), a = 0.5;
+    for (let i = 0; i <= N; i++) {
+      const r = i / N * rmax;
+      let t;
+      if (r <= a) t = Math.PI * r * r;
+      else {
+        const h = Math.sqrt(r * r - a * a);
+        t = 4 * (a * h + 0.5 * r * r * (Math.asin(Math.min(1, a / r)) - Math.asin(Math.min(1, h / r))));
+      }
+      lut[i] = Math.min(1, t);
+    }
+    return { lut, scale: N / rmax };
+  })();
+
+  const outputCanvas = () => (htOn && htCanvas) ? htCanvas : workCanvas;
+
+  function htParams() {
+    const lpi = +$('lpi').value, cell = DPI / lpi;
+    const ang = +$('ang').value * Math.PI / 180;
+    const dmin = +$('minDot').value;
+    let minCov;
+    if (htShape === 0) minCov = Math.PI * dmin * dmin / 4 / (cell * cell);
+    else if (htShape === 1) minCov = dmin / cell;
+    else minCov = (dmin * dmin) / (cell * cell);
+    return { cell, c: Math.cos(ang) / cell, s: Math.sin(ang) / cell, minCov: Math.min(0.45, minCov), src: $('htSrc').value };
+  }
+
+  function halftoneRect(x0, y0, w, h) {
+    if (!htData) return;
+    const P = htParams();
+    const d = workData.data, o = origData.data, out = htData.data;
+    const c = P.c, s = P.s, lo = P.minCov, hi = 1 - P.minCov, src = P.src, shape = htShape;
+    const lut = CIRCLE_LUT.lut, ls = CIRCLE_LUT.scale;
+    const x1 = Math.min(W, x0 + w), y1 = Math.min(H, y0 + h);
+    for (let y = y0; y < y1; y++) {
+      const py = y + 0.5;
+      for (let x = x0; x < x1; x++) {
+        const j = (y * W + x) * 4;
+        out[j] = d[j]; out[j + 1] = d[j + 1]; out[j + 2] = d[j + 2];
+        const a = d[j + 3];
+        if (a === 0) { out[j + 3] = 0; continue; }
+        let cov = a / 255;
+        if (src !== 'alpha') {
+          const L = (0.299 * o[j] + 0.587 * o[j + 1] + 0.114 * o[j + 2]) / 255;
+          cov *= src === 'dark' ? L : 1 - L;
+        }
+        if (cov <= lo) { out[j + 3] = 0; continue; }
+        if (cov >= hi) { out[j + 3] = 255; continue; }
+        const px = x + 0.5;
+        const u = px * c + py * s, v = py * c - px * s;
+        const fu = u - Math.floor(u) - 0.5, fv = v - Math.floor(v) - 0.5;
+        let t;
+        if (shape === 0) t = lut[(Math.sqrt(fu * fu + fv * fv) * ls) | 0];
+        else if (shape === 1) t = 2 * Math.abs(fv);
+        else { const m = Math.max(Math.abs(fu), Math.abs(fv)); t = 4 * m * m; }
+        out[j + 3] = cov > t ? 255 : 0;
+      }
+    }
+    htCtx.putImageData(htData, 0, 0, x0, y0, x1 - x0, y1 - y0);
+  }
+
+  let htTimer = null;
+  function scheduleHalftone() {
+    updateHtLabels();
+    if (!htOn || !htData) return;
+    clearTimeout(htTimer);
+    htTimer = setTimeout(() => { htTimer = null; halftoneRect(0, 0, W, H); requestRender(); }, 40);
+  }
+  function updateHtLabels() {
+    const lpi = +$('lpi').value;
+    $('lpiVal').textContent = `${lpi} · celda ${(DPI / lpi).toFixed(1)} px`;
+    $('angVal').textContent = $('ang').value + '°';
+    $('minDotVal').textContent = $('minDot').value + ' px';
+  }
+  ['lpi', 'ang', 'minDot'].forEach(id => $(id).addEventListener('input', scheduleHalftone));
+  $('htSrc').addEventListener('change', scheduleHalftone);
+  document.querySelectorAll('[data-shape]').forEach(b => b.onclick = () => {
+    htShape = +b.dataset.shape;
+    document.querySelectorAll('[data-shape]').forEach(x => x.classList.toggle('active', x === b));
+    scheduleHalftone();
+  });
+  $('htOn').addEventListener('change', () => {
+    htOn = $('htOn').checked;
+    $('htPanel').classList.toggle('off', !htOn);
+    $('htBadge').classList.toggle('on', htOn);
+    if (htOn && htData) halftoneRect(0, 0, W, H);
+    requestRender();
+  });
+  function pushUndo() {
+    const s = snapshotAlpha();
+    undoStack.push(s);
+    if (undoStack.length > maxUndo) undoStack.shift();
+    updateUndoBtn();
+    return s;
+  }
+  function undo() {
+    if (!workData || drag || !undoStack.length) return;
+    applyAlpha(undoStack.pop());
+    lastColorOp = null;
+    flushAll(); updateUndoBtn();
+  }
+  function updateUndoBtn() { $('btnUndo').disabled = !undoStack.length; }
+  $('btnUndo').onclick = undo;
+
+  // ---------- Quitar fondo por color ----------
+  function tolThreshold2() {
+    const t = +$('tol').value / 100 * 441.7; // distancia RGB máxima ≈ 441.7
+    return t * t;
+  }
+
+  function removeColor(seeds, contiguous) {
+    const o = origData.data, d = workData.data, n = W * H;
+    const thr2 = tolThreshold2();
+    if (!contiguous) {
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        if (d[j + 3] === 0) continue;
+        const r = o[j], g = o[j + 1], b = o[j + 2];
+        for (let k = 0; k < seeds.length; k++) {
+          const c = seeds[k].c;
+          const dr = r - c[0], dg = g - c[1], db = b - c[2];
+          if (dr * dr + dg * dg + db * db <= thr2) { d[j + 3] = 0; break; }
+        }
+      }
+      return;
+    }
+    const vis = new Uint8Array(n);
+    for (const s of seeds) floodFill(s.x, s.y, s.c, thr2, vis, o, d);
+  }
+
+  // Relleno por líneas (scanline): recorre píxeles del color o ya transparentes
+  function floodFill(sx, sy, c, thr2, vis, o, d) {
+    const cr = c[0], cg = c[1], cb = c[2];
+    const match = p => {
+      const j = p * 4;
+      if (d[j + 3] === 0) return true;
+      const dr = o[j] - cr, dg = o[j + 1] - cg, db = o[j + 2] - cb;
+      return dr * dr + dg * dg + db * db <= thr2;
+    };
+    const stack = [sx, sy];
+    while (stack.length) {
+      const y = stack.pop(), x = stack.pop();
+      const row = y * W;
+      if (vis[row + x] || !match(row + x)) continue;
+      let xl = x, xr = x;
+      while (xl > 0 && !vis[row + xl - 1] && match(row + xl - 1)) xl--;
+      while (xr < W - 1 && !vis[row + xr + 1] && match(row + xr + 1)) xr++;
+      for (let i = xl; i <= xr; i++) { vis[row + i] = 1; d[(row + i) * 4 + 3] = 0; }
+      for (let k = 0; k < 2; k++) {
+        const ny = k ? y + 1 : y - 1;
+        if (ny < 0 || ny >= H) continue;
+        const nr = ny * W;
+        let inSpan = false;
+        for (let i = xl; i <= xr; i++) {
+          const q = nr + i;
+          const ok = !vis[q] && match(q);
+          if (ok && !inSpan) { stack.push(i, ny); inSpan = true; }
+          else if (!ok) inSpan = false;
+        }
+      }
+    }
+  }
+
+  function colorAt(x, y) {
+    const j = (y * W + x) * 4, o = origData.data;
+    return [o[j], o[j + 1], o[j + 2]];
+  }
+
+  // ---------- Distancia al píxel transparente más cercano ----------
+  // Chamfer 3-4 en dos pasadas. Valor/3 ≈ distancia en px (tope 255 ≈ 85 px).
+  function distanceMap() {
+    const n = W * H, d = workData.data, D = new Uint8Array(n);
+    for (let i = 0, j = 3; i < n; i++, j += 4) D[i] = d[j] === 0 ? 0 : 255;
+    for (let y = 0; y < H; y++) {
+      const row = y * W;
+      for (let x = 0; x < W; x++) {
+        const i = row + x; let v = D[i];
+        if (v === 0) continue;
+        if (x > 0 && D[i - 1] + 3 < v) v = D[i - 1] + 3;
+        if (y > 0) {
+          if (D[i - W] + 3 < v) v = D[i - W] + 3;
+          if (x > 0 && D[i - W - 1] + 4 < v) v = D[i - W - 1] + 4;
+          if (x < W - 1 && D[i - W + 1] + 4 < v) v = D[i - W + 1] + 4;
+        }
+        D[i] = v;
+      }
+    }
+    for (let y = H - 1; y >= 0; y--) {
+      const row = y * W;
+      for (let x = W - 1; x >= 0; x--) {
+        const i = row + x; let v = D[i];
+        if (v === 0) continue;
+        if (x < W - 1 && D[i + 1] + 3 < v) v = D[i + 1] + 3;
+        if (y < H - 1) {
+          if (D[i + W] + 3 < v) v = D[i + W] + 3;
+          if (x < W - 1 && D[i + W + 1] + 4 < v) v = D[i + W + 1] + 4;
+          if (x > 0 && D[i + W - 1] + 4 < v) v = D[i + W - 1] + 4;
+        }
+        D[i] = v;
+      }
+    }
+    return D;
+  }
+
+  // Suavizado (feather): rampa de alfa en los primeros píxeles junto a lo transparente
+  function applyFeather(f) {
+    if (!(f > 0)) return;
+    const D = distanceMap(), d = workData.data, n = W * H, span = f + 1, lim = span * 3;
+    for (let i = 0; i < n; i++) {
+      const v = D[i];
+      if (v === 0 || v >= lim) continue;
+      const j = i * 4 + 3;
+      d[j] = d[j] * (v / 3) / span;
+    }
+  }
+
+  // Limpia halos: desvanece píxeles claros u oscuros del contorno
+  function cleanHalo(kind) {
+    if (!workData) return;
+    const width = +$('halo').value;
+    pushUndo();
+    lastColorOp = null;
+    const D = distanceMap(), d = workData.data, o = origData.data, n = W * H;
+    const lim = width * 3 + 1; // incluye diagonales del último anillo
+    let touched = 0;
+    for (let i = 0; i < n; i++) {
+      const v = D[i];
+      if (v === 0 || v > lim) continue;
+      const j = i * 4;
+      const L = (0.299 * o[j] + 0.587 * o[j + 1] + 0.114 * o[j + 2]) / 255;
+      let t = kind === 'light' ? (L - 0.45) / 0.4 : (0.55 - L) / 0.4;
+      if (t <= 0) continue;
+      if (t > 1) t = 1;
+      const k = t * t * (3 - 2 * t);
+      const w = Math.min(1, Math.max(0, 1 - (v / 3 - 1) / width)); // más fuerte en el borde exterior
+      if (k * w <= 0) continue;
+      d[j + 3] = d[j + 3] * (1 - k * w);
+      touched++;
+    }
+    flushAll();
+    toast(touched ? `Bordes ${kind === 'light' ? 'claros' : 'oscuros'} limpiados (${touched.toLocaleString('es')} px)` : 'No se encontraron bordes para limpiar');
+  }
+  $('btnHaloLight').onclick = () => cleanHalo('light');
+  $('btnHaloDark').onclick = () => cleanHalo('dark');
+  $('halo').addEventListener('input', () => { $('haloVal').textContent = $('halo').value + ' px'; });
+
+  // ---------- Modo ----------
+  let colorMode = 'conectado';
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+    colorMode = b.dataset.mode;
+    document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x === b));
+    reapplyLast();
+  });
+
+  function runColorOp(seeds) {
+    const base = pushUndo();
+    lastColorOp = { base, seeds };
+    removeColor(seeds, colorMode === 'conectado');
+    applyFeather(+$('feather').value);
+    flushAll();
+  }
+
+  function autoCorners(msg) {
+    if (!workData) return;
+    const pts = [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]];
+    const seeds = pts.map(([x, y]) => ({ x, y, c: colorAt(x, y) }));
+    setPicked(seeds[0].c, 'Esquinas');
+    runColorOp(seeds);
+    toast(msg + (colorMode === 'global' ? ' (global)' : ''));
+  }
+  $('btnAuto').onclick = () => autoCorners('Fondo quitado desde las esquinas');
+
+  function pickAndRemove(ip) {
+    const x = Math.floor(ip.x), y = Math.floor(ip.y);
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const c = colorAt(x, y);
+    setPicked(c);
+    runColorOp([{ x, y, c }]);
+  }
+
+  function setPicked(c, label) {
+    $('pickedSw').style.background = hex(c[0], c[1], c[2]);
+    $('pickedTxt').textContent = (label ? label + ' · ' : '') + hex(c[0], c[1], c[2]).toUpperCase();
+  }
+
+  // Reajuste en vivo de la última operación de color
+  let reapplyT;
+  function reapplyLast() {
+    if (!lastColorOp) return;
+    clearTimeout(reapplyT);
+    reapplyT = setTimeout(() => {
+      if (!lastColorOp) return;
+      applyAlpha(lastColorOp.base);
+      removeColor(lastColorOp.seeds, colorMode === 'conectado');
+      applyFeather(+$('feather').value);
+      flushAll();
+    }, 60);
+  }
+  $('tol').addEventListener('input', () => { $('tolVal').textContent = $('tol').value; reapplyLast(); });
+  $('feather').addEventListener('input', () => { $('featherVal').textContent = $('feather').value + ' px'; reapplyLast(); });
+
+  // ---------- Pinceles ----------
+  const isBrush = () => tool === 'restaurar' || tool === 'borrar';
+
+  function dab(cx, cy, base, erase) {
+    const r = Math.max(0.5, +$('size').value / 2);
+    const hard = +$('hard').value / 100;
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r));
+    if (x0 > x1 || y0 > y1) return;
+    const inner = r * hard, fall = Math.max(r - inner, 1e-4), r2 = r * r;
+    const d = workData.data, o = origData.data, m = strokeMask;
+    for (let y = y0; y <= y1; y++) {
+      const dy = y + 0.5 - cy, dy2 = dy * dy;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - cx, dist2 = dx * dx + dy2;
+        if (dist2 > r2) continue;
+        const dist = Math.sqrt(dist2);
+        let s = dist <= inner ? 1 : 1 - (dist - inner) / fall;
+        s = s * s * (3 - 2 * s);
+        const v = (s * 255 + 0.5) | 0;
+        const idx = y * W + x;
+        if (v <= m[idx]) continue;
+        m[idx] = v;
+        const k = v / 255, b = base[idx], j = idx * 4 + 3;
+        d[j] = erase ? b * (1 - k) : b + (o[j] - b) * k;
+      }
+    }
+    if (!dirty) dirty = { x0, y0, x1, y1 };
+    else {
+      dirty.x0 = Math.min(dirty.x0, x0); dirty.y0 = Math.min(dirty.y0, y0);
+      dirty.x1 = Math.max(dirty.x1, x1); dirty.y1 = Math.max(dirty.y1, y1);
+    }
+  }
+
+  function strokeTo(x, y) {
+    const dx = x - drag.lx, dy = y - drag.ly;
+    const dist = Math.hypot(dx, dy);
+    const step = Math.max(0.5, (+$('size').value / 2) * 0.25);
+    const n = Math.ceil(dist / step);
+    for (let i = 1; i <= n; i++) dab(drag.lx + dx * i / n, drag.ly + dy * i / n, drag.base, drag.erase);
+    drag.lx = x; drag.ly = y;
+  }
+
+  // ---------- Puntero ----------
+  view.addEventListener('contextmenu', e => e.preventDefault());
+  view.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // sin autoscroll
+
+  view.addEventListener('pointerdown', e => {
+    if (!workData) return;
+    view.setPointerCapture(e.pointerId);
+    const p = screenPt(e);
+    if (e.button === 1 || e.button === 2 || spaceDown || tool === 'mover') {
+      e.preventDefault();
+      drag = { type: 'pan', sx: e.clientX, sy: e.clientY, ox, oy };
+      updateCursor(); requestRender();
+      return;
+    }
+    if (e.button !== 0) return;
+    const ip = toImg(p);
+    if (tool === 'gotero') { pickAndRemove(ip); return; }
+    if (isBrush()) {
+      lastColorOp = null;
+      const base = pushUndo();
+      strokeMask.fill(0);
+      drag = { type: 'brush', base, erase: tool === 'borrar', lx: ip.x, ly: ip.y };
+      dab(ip.x, ip.y, base, drag.erase);
+      flushDirty();
+    }
+  });
+
+  view.addEventListener('pointermove', e => {
+    const p = screenPt(e);
+    mouse.x = p.x; mouse.y = p.y; mouse.inside = true;
+    if (workData) {
+      const ip = toImg(p);
+      const ix = Math.floor(ip.x), iy = Math.floor(ip.y);
+      $('coords').textContent = (ix >= 0 && iy >= 0 && ix < W && iy < H) ? `x ${ix} · y ${iy}` : '—';
+    }
+    if (drag && drag.type === 'pan') {
+      ox = drag.ox + (e.clientX - drag.sx);
+      oy = drag.oy + (e.clientY - drag.sy);
+    } else if (drag && drag.type === 'brush') {
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      for (const ev of (evs.length ? evs : [e])) {
+        const ip = toImg(screenPt(ev));
+        strokeTo(ip.x, ip.y);
+      }
+      flushDirty();
+    }
+    requestRender();
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    if (drag.type === 'brush') flushDirty();
+    drag = null; updateCursor(); requestRender();
+  }
+  view.addEventListener('pointerup', endDrag);
+  view.addEventListener('pointercancel', endDrag);
+  view.addEventListener('pointerenter', () => { mouse.inside = true; requestRender(); });
+  view.addEventListener('pointerleave', () => { mouse.inside = false; $('coords').textContent = '—'; requestRender(); });
+
+  function updateCursor() {
+    let c = 'default';
+    if (drag && drag.type === 'pan') c = 'grabbing';
+    else if (spaceDown || tool === 'mover') c = 'grab';
+    else if (tool === 'gotero') c = 'crosshair';
+    else if (isBrush()) c = 'none';
+    view.style.cursor = workData ? c : 'default';
+  }
+
+  // ---------- Herramientas y fondos ----------
+  const HINTS = {
+    mover: 'Arrastrá para mover la vista. Rueda: zoom.',
+    gotero: 'Hacé clic sobre el color de fondo a quitar.',
+    restaurar: 'Pintá para recuperar píxeles de la imagen original.',
+    borrar: 'Pintá para volver transparente.'
+  };
+  function setTool(t) {
+    tool = t;
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+    $('toolHint').textContent = HINTS[t] + (t !== 'mover' ? ' Espacio + arrastrar: mover.' : '');
+    updateCursor(); requestRender();
+  }
+  document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+  document.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => {
+    bg = b.dataset.bg;
+    document.querySelectorAll('[data-bg]').forEach(x => x.classList.toggle('active', x === b));
+    requestRender();
+  });
+
+  $('size').addEventListener('input', () => { $('sizeVal').textContent = $('size').value + ' px'; requestRender(); });
+  $('hard').addEventListener('input', () => { $('hardVal').textContent = $('hard').value + '%'; requestRender(); });
+
+  function nudgeSize(dir) {
+    const s = $('size'), v = +s.value;
+    const step = Math.max(1, Math.round(v * 0.15));
+    s.value = Math.min(+s.max, Math.max(1, v + dir * step));
+    s.dispatchEvent(new Event('input'));
+  }
+
+  // ---------- Teclado ----------
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault(); undo(); return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+      if (!spaceDown) { spaceDown = true; updateCursor(); requestRender(); }
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === 'h') setTool('mover');
+    else if (k === 'i') setTool('gotero');
+    else if (k === 'r') setTool('restaurar');
+    else if (k === 'e') setTool('borrar');
+    else if (e.key === '[') nudgeSize(-1);
+    else if (e.key === ']') nudgeSize(1);
+    else if (k === '0') fit();
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') { spaceDown = false; updateCursor(); requestRender(); }
+  });
+  window.addEventListener('blur', () => { spaceDown = false; updateCursor(); });
+
+  // ---------- Descarga ----------
+  // CRC32 para escribir el bloque pHYs (DPI) del PNG
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  // Reescribe el PNG: quita cualquier pHYs y agrega uno con el DPI pedido tras IHDR
+  async function pngWithDPI(blob, dpi) {
+    const src = new Uint8Array(await blob.arrayBuffer());
+    const dv = new DataView(src.buffer);
+    const ppm = Math.round(dpi / 0.0254);
+    const phys = new Uint8Array(21), pv = new DataView(phys.buffer);
+    pv.setUint32(0, 9);
+    phys.set([0x70, 0x48, 0x59, 0x73], 4); // "pHYs"
+    pv.setUint32(8, ppm); pv.setUint32(12, ppm); phys[16] = 1; // 1 = metros
+    pv.setUint32(17, crc32(phys.subarray(4, 17)));
+    const parts = [src.subarray(0, 8)];
+    let p = 8;
+    while (p + 8 <= src.length) {
+      const len = dv.getUint32(p);
+      const type = String.fromCharCode(src[p + 4], src[p + 5], src[p + 6], src[p + 7]);
+      const end = p + 12 + len;
+      if (type !== 'pHYs') parts.push(src.subarray(p, end));
+      if (type === 'IHDR') parts.push(phys);
+      p = end;
+      if (type === 'IEND') break;
+    }
+    return new Blob(parts, { type: 'image/png' });
+  }
+
+  $('btnDownload').onclick = () => {
+    if (!workCanvas) return;
+    workCtx.putImageData(workData, 0, 0);
+    if (htOn) { clearTimeout(htTimer); halftoneRect(0, 0, W, H); }
+    const out = outputCanvas();
+    out.toBlob(async blob => {
+      if (!blob) { toast('No se pudo generar el PNG'); return; }
+      try { blob = await pngWithDPI(blob, DPI); } catch (e) { /* si falla, se exporta sin DPI */ }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName + (htOn ? '_dtf_semitono.png' : '_dtf.png');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      toast(`PNG descargado (${W} × ${H} px, ${DPI} DPI${htOn ? ', semitonos' : ''})`);
+    }, 'image/png');
+  };
+
+  // Evita que soltar una imagen fuera del lienzo la abra en el navegador
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  resize();
+})();
+</script>
+</body>
+</html>
